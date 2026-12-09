@@ -14,6 +14,7 @@ DB_PATH = os.getenv("DB_PATH", "/data/data/com.termux/files/home/ledger.db")
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
 STRIPE_CONNECTED_ACCOUNT = os.getenv("STRIPE_CONNECTED_ACCOUNT", "acct_1UXn5aDUOWuMEPtM")
 STRIPE_FINANCIAL_ACCOUNT_ID = os.getenv("STRIPE_FINANCIAL_ACCOUNT_ID", "")
+LEDGER_IMPORT_TOKEN = os.getenv("LEDGER_IMPORT_TOKEN", "")
 
 stripe.api_key = STRIPE_SECRET_KEY
 
@@ -109,6 +110,45 @@ def ledger_equations():
     try:
         snapshot = compute_ledger_equations(conn)
         return jsonify(snapshot), 200
+    finally:
+        conn.close()
+
+
+@app.route("/ledger/import", methods=["POST"])
+def ledger_import():
+    if LEDGER_IMPORT_TOKEN:
+        provided = request.headers.get("X-Ledger-Token", "")
+        if provided != LEDGER_IMPORT_TOKEN:
+            return jsonify({"status": "UNAUTHORIZED"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    assets_list = payload.get("assets", [])
+    holdings_list = payload.get("account_holdings", [])
+
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        for item in assets_list:
+            if "name" in item and "amount" in item:
+                cur.execute(
+                    "INSERT INTO assets (name, amount) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET amount = excluded.amount;",
+                    (str(item["name"]), float(item["amount"])),
+                )
+        for h in holdings_list:
+            if {"routing_number", "account_number", "available_balance"}.issubset(h.keys()):
+                ts = str(h.get("last_sync_timestamp") or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+                cur.execute(
+                    "INSERT INTO account_holdings (routing_number, account_number, available_balance, last_sync_timestamp) "
+                    "VALUES (?, ?, ?, ?) "
+                    "ON CONFLICT(routing_number, account_number) DO UPDATE SET "
+                    "available_balance = excluded.available_balance, "
+                    "last_sync_timestamp = excluded.last_sync_timestamp;",
+                    (str(h["routing_number"]), str(h["account_number"]), float(h["available_balance"]), ts),
+                )
+        conn.commit()
+        snapshot = compute_ledger_equations(conn)
+        return jsonify({"status": "IMPORTED", "snapshot": snapshot}), 200
     finally:
         conn.close()
 
