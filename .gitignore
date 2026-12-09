@@ -1,9 +1,7 @@
-token_loop.sh
-*.log
-config.env
-
-episodes/
-episodes/
-logs/
+.env
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.p12
 __pycache__/
-*.pyc

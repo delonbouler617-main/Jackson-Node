@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: melammu-ledger-treasury-bridge
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4
+    disk:
+      name: ledger-storage
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/ledger.db
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_CONNECTED_ACCOUNT
+        value: acct_1UXn5aDUOWuMEPtM
+      - key: STRIPE_FINANCIAL_ACCOUNT_ID
+        sync: false
+      - key: PROTOCOL_ID
+        value: Melammu-Strike-70
+      - key: OPERATOR_BADGE
+        value: 01-MS70
